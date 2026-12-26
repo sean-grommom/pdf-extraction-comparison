@@ -1,0 +1,9 @@
+# Your own documents and anything generated from them
+drop-pdfs/
+output/
+
+# Installed or downloaded during setup (several GB)
+libraries/
+models/
+
+__pycache__/

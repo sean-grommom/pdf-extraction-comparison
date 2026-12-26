@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>05_scanned.pdf - PDF comparison</title><style>
+:root { color-scheme: light dark; --line: light-dark(#ccc, #555); --soft: light-dark(#f4f4f4, #2a2a2a); }
+body { font: 15px/1.45 system-ui, sans-serif; margin: 0; }
+header { position: sticky; top: 0; z-index: 1; background: Canvas; border-bottom: 1px solid var(--line); padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+h1 { font-size: 17px; margin: 0; overflow-wrap: anywhere; }
+h2 { font-size: 14px; margin: 0; padding: 7px 10px; background: var(--soft); border-bottom: 1px solid var(--line); }
+details { padding: 10px 20px; }
+fieldset { border: 0; margin: 8px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.page { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 20px; padding: 10px 20px 30px; }
+.page[hidden], [hidden] { display: none; }
+.images { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 80px); overflow: auto; }
+.images img { width: 100%; border: 1px solid var(--line); box-sizing: border-box; }
+.outputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 14px; align-items: start; }
+.card { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+pre { margin: 0; padding: 10px; font: 13px/1.4 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 460px; overflow: auto; }
+pre.columns { white-space: pre; overflow-wrap: normal; }
+.scroll { padding: 10px; overflow: auto; max-height: 460px; }
+.empty { padding: 10px; margin: 0; font-style: italic; color: light-dark(#a33, #f99); }
+table { border-collapse: collapse; margin-bottom: 10px; }
+td, th { border: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; }
+@media (max-width: 800px) { .page { grid-template-columns: minmax(0, 1fr); } .images { position: static; max-height: none; } }
+</style></head><body>
+<header><h1>05_scanned.pdf</h1><span><button id="prev">Previous</button> <select id="page" aria-label="Page"><option value="0">Page 1 of 1</option></select> <button id="next">Next</button></span><label>Page image: <select id="renderer"><option value="pymupdf">pymupdf</option><option value="pypdfium2">pypdfium2</option></select></label></header>
+<details><summary>Run summary (0 errors)</summary>
+<p>"ok" means the tool ran, not that its output is right. Timings are rough and include first-use loading.</p>
+<div style="overflow:auto"><table><tr><th>Tool</th><th>Status</th><th>Characters</th><th>Tables</th><th>Seconds</th><th>Error</th></tr><tr><td>PyMuPDF (default)</td><td>ok</td><td>0</td><td></td><td>0.176</td><td></td></tr><tr><td>PyMuPDF (sort=True)</td><td>ok</td><td>0</td><td></td><td>0.014</td><td></td></tr><tr><td>PyMuPDF4LLM (Markdown)</td><td>ok</td><td>0</td><td></td><td>5.18</td><td></td></tr><tr><td>pypdf (default)</td><td>ok</td><td>0</td><td></td><td>1.371</td><td></td></tr><tr><td>pypdf (layout mode)</td><td>ok</td><td>0</td><td></td><td>0.026</td><td></td></tr><tr><td>pdfplumber</td><td>ok</td><td>0</td><td></td><td>0.185</td><td></td></tr><tr><td>pdfminer.six</td><td>ok</td><td>0</td><td></td><td>0.108</td><td></td></tr><tr><td>pypdfium2</td><td>ok</td><td>0</td><td></td><td>0.1</td><td></td></tr><tr><td>Docling (Markdown)</td><td>ok</td><td>235</td><td></td><td>25.743</td><td></td></tr><tr><td>Page image: PyMuPDF</td><td>ok</td><td></td><td></td><td>0.093</td><td></td></tr><tr><td>Page image: pypdfium2</td><td>ok</td><td></td><td></td><td>0.095</td><td></td></tr><tr><td>Tables: PyMuPDF (default)</td><td>ok</td><td></td><td>0</td><td>0.575</td><td></td></tr><tr><td>Tables: pdfplumber (default, uses ruled lines)</td><td>ok</td><td></td><td>0</td><td>0.01</td><td></td></tr><tr><td>Tables: pdfplumber (text strategy, uses alignment)</td><td>ok</td><td></td><td>0</td><td>0.009</td><td></td></tr><tr><td>OCR of PyMuPDF image</td><td>ok</td><td>96</td><td></td><td>3.669</td><td></td></tr><tr><td>OCR of pypdfium2 image</td><td>ok</td><td>95</td><td></td><td>3.293</td><td></td></tr><tr><td>PaddleOCR-VL of pypdfium2 image</td><td>ok</td><td>222</td><td></td><td>22.775</td><td></td></tr></table></div></details>
+<details><summary>Choose which outputs to show</summary><fieldset><label><input type="checkbox" checked data-toggle="pymupdf"> PyMuPDF (default)</label><label><input type="checkbox" checked data-toggle="pymupdf_sort"> PyMuPDF (sort=True)</label><label><input type="checkbox" checked data-toggle="pymupdf4llm"> PyMuPDF4LLM (Markdown)</label><label><input type="checkbox" checked data-toggle="pypdf"> pypdf (default)</label><label><input type="checkbox" checked data-toggle="pypdf_layout"> pypdf (layout mode)</label><label><input type="checkbox" checked data-toggle="pdfplumber"> pdfplumber</label><label><input type="checkbox" checked data-toggle="pdfminer_six"> pdfminer.six</label><label><input type="checkbox" checked data-toggle="pypdfium2"> pypdfium2</label><label><input type="checkbox" checked data-toggle="docling"> Docling (Markdown)</label><label><input type="checkbox" checked data-toggle="ocr_pymupdf"> OCR of PyMuPDF image</label><label><input type="checkbox" checked data-toggle="ocr_pypdfium2"> OCR of pypdfium2 image</label><label><input type="checkbox" checked data-toggle="ocr_paddleocr_vl"> PaddleOCR-VL of pypdfium2 image</label><label><input type="checkbox" checked data-toggle="tables_pymupdf"> Tables: PyMuPDF (default)</label><label><input type="checkbox" checked data-toggle="tables_pdfplumber"> Tables: pdfplumber (default, uses ruled lines)</label><label><input type="checkbox" checked data-toggle="tables_pdfplumber_text"> Tables: pdfplumber (text strategy, uses alignment)</label></fieldset></details>
+<section class="page"><div class="images"><img loading="lazy" data-renderer="pymupdf" src="renders/pymupdf/page-0001.png" alt="Page 1 drawn by pymupdf"><img loading="lazy" data-renderer="pypdfium2" src="renders/pypdfium2/page-0001.png" alt="Page 1 drawn by pypdfium2"></div><div class="outputs"><article class="card" data-tool="pymupdf"><h2>PyMuPDF (default)</h2><p class="empty">No text found on this page.</p></article><article class="card" data-tool="pymupdf_sort"><h2>PyMuPDF (sort=True)</h2><p class="empty">No text found on this page.</p></article><article class="card" data-tool="pymupdf4llm"><h2>PyMuPDF4LLM (Markdown)</h2><p class="empty">No text found on this page.</p></article><article class="card" data-tool="pypdf"><h2>pypdf (default)</h2><p class="empty">No text found on this page.</p></article><article class="card" data-tool="pypdf_layout"><h2>pypdf (layout mode)</h2><p class="empty">No text found on this page.</p></article><article class="card" data-tool="pdfplumber"><h2>pdfplumber</h2><p class="empty">No text found on this page.</p></article><article class="card" data-tool="pdfminer_six"><h2>pdfminer.six</h2><p class="empty">No text found on this page.</p></article><article class="card" data-tool="pypdfium2"><h2>pypdfium2</h2><p class="empty">No text found on this page.</p></article><article class="card" data-tool="docling"><h2>Docling (Markdown)</h2><pre>Invoice with ruled table
+
+| Item      |   Qty |   Price |   Total |
+|-----------|-------|---------|---------|
+| Widget    |     4 |    2.50 |   10.00 |
+| Gadget    |       |    7.00 |         |
+| Blue bolt |    12 |    0.10 |    1.20 |</pre></article><article class="card" data-tool="ocr_pymupdf"><h2>OCR of PyMuPDF image</h2><pre>Invoice withruledtable
+Item
+Price
+Qty
+Total
+Widget
+2.50
+10.00
+Gadget
+7.00
+12
+0.10
+Blue bolt
+1.20</pre></article><article class="card" data-tool="ocr_pypdfium2"><h2>OCR of pypdfium2 image</h2><pre>Invoicewithruledtable
+Item
+Qty
+Price
+Total
+Widget
+2.50
+10.00
+Gadget
+7.00
+12
+0.10
+Blue bolt
+1.20</pre></article><article class="card" data-tool="ocr_paddleocr_vl"><h2>PaddleOCR-VL of pypdfium2 image</h2><pre>Invoice with ruled table
+
+Item                 Qty            Price            Total
+Widget                4            2.50            10.00
+Gadget                7.00
+Blue bolt          12            0.10            1.20</pre></article><article class="card" data-tool="tables_pymupdf"><h2>Tables: PyMuPDF (default)</h2><p class="empty">No tables found on this page.</p></article><article class="card" data-tool="tables_pdfplumber"><h2>Tables: pdfplumber (default, uses ruled lines)</h2><p class="empty">No tables found on this page.</p></article><article class="card" data-tool="tables_pdfplumber_text"><h2>Tables: pdfplumber (text strategy, uses alignment)</h2><p class="empty">No tables found on this page.</p></article></div></section>
+<script>
+const pages = [...document.querySelectorAll('.page')];
+const pick = document.getElementById('page');
+function show(i) {
+  if (!pages[i]) return;
+  pages.forEach((p, n) => p.hidden = n !== i);
+  pick.value = i;
+  document.getElementById('prev').disabled = i === 0;
+  document.getElementById('next').disabled = i === pages.length - 1;
+  scrollTo(0, 0);
+}
+if (pages.length) {
+  pick.onchange = () => show(+pick.value);
+  document.getElementById('prev').onclick = () => show(+pick.value - 1);
+  document.getElementById('next').onclick = () => show(+pick.value + 1);
+  show(0);
+}
+const renderer = document.getElementById('renderer');
+function showImages() { document.querySelectorAll('[data-renderer]').forEach(e => e.hidden = e.dataset.renderer !== renderer.value); }
+if (renderer) { renderer.onchange = showImages; showImages(); }
+document.querySelectorAll('[data-toggle]').forEach(box => {
+  const apply = () => document.querySelectorAll(`[data-tool="${box.dataset.toggle}"]`).forEach(e => e.hidden = !box.checked);
+  box.onchange = apply;
+  apply();
+});
+</script></body></html>
