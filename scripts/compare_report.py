@@ -23,6 +23,13 @@ LABELS = {
     "render_pypdfium2": "Page image: pypdfium2",
 }
 KEEP_COLUMNS = {"pymupdf_sort", "pypdf_layout"}
+EXPLANATIONS = {
+    "pymupdf_sort": "Reorders text by its position on the page, roughly top to bottom and left to right. This can fix text stored out of order, but may read across columns instead of down each one. Spaces may be added to reflect the layout.",
+    "pypdf_layout": "Uses spaces and blank lines to approximate the page layout. Large or uneven gaps reflect estimated positions and font widths; text in separate columns may appear on the same line.",
+    "tables_pymupdf": "Finds table boundaries using PyMuPDF's default settings, including a line-based strategy that examines drawn shapes and lines, with layout analysis enabled. It then groups text into detected cells. Results can miss tables or mistake other content for a table.",
+    "tables_pdfplumber": "Uses drawn lines and rectangle edges as possible cell borders, then groups text inside the resulting cells. Tables without drawn borders can be missed.",
+    "tables_pdfplumber_text": "Infers imaginary row and column boundaries from aligned words instead of drawn borders. This can find borderless tables, but aligned paragraphs or columns can be mistaken for tables.",
+}
 
 STYLE = """
 :root { color-scheme: light dark; --line: light-dark(#ccc, #555); --soft: light-dark(#f4f4f4, #2a2a2a); }
@@ -32,6 +39,17 @@ h1 { font-size: 17px; margin: 0; overflow-wrap: anywhere; }
 h2 { font-size: 14px; margin: 0; padding: 7px 10px; background: var(--soft); border-bottom: 1px solid var(--line); }
 details { padding: 10px 20px; }
 fieldset { border: 0; margin: 8px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.filters { position: relative; padding: 0; }
+.filters summary { cursor: pointer; border: 1px solid var(--line); border-radius: 5px; padding: 4px 10px; background: var(--soft); white-space: nowrap; }
+.filter-panel { position: absolute; right: 0; top: calc(100% + 8px); width: min(420px, calc(100vw - 40px)); max-height: min(65vh, 600px); overflow: auto; box-sizing: border-box; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: Canvas; box-shadow: 0 8px 24px #0003; }
+.filters p { margin: 3px 0 10px; color: light-dark(#536071, #b4becb); font-size: 13px; }
+.filters fieldset { gap: 8px; margin: 0; }
+.chip { cursor: pointer; position: relative; }
+.chip input { position: absolute; opacity: 0; }
+.chip span { display: inline-block; border: 1px solid light-dark(#cbd2da, #69727e); border-radius: 999px; padding: 6px 12px; background: light-dark(#eef0f2, #30363d); color: light-dark(#58616d, #bec5ce); font-size: 13px; font-weight: 600; }
+.chip input:checked + span { background: light-dark(#dceef0, #19474d); color: light-dark(#07535b, #c4f2f0); border-color: light-dark(#78b5b9, #438b91); }
+.chip input:focus-visible + span { outline: 3px solid #d09124; outline-offset: 2px; }
+.explanation { margin: 0; padding: 9px 10px; font-size: 13px; line-height: 1.45; background: light-dark(#f0f8f8, #203b3d); color: light-dark(#31595c, #c4dddd); border-bottom: 1px solid var(--line); }
 .page { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 20px; padding: 10px 20px 30px; }
 .page[hidden], [hidden] { display: none; }
 .images { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 80px); overflow: auto; }
@@ -106,7 +124,9 @@ def write_report(output, title, results, texts, tables, renders):
             for name, files in renders.items() if i < len(files))
         cards = [(name, text_card(name, pages[i])) for name, pages in texts.items() if i < len(pages)]
         cards += [(name, table_card(pages[i]["tables"])) for name, pages in tables.items() if i < len(pages)]
-        body = "".join(f'<article class="card" data-tool="{name}"><h2>{LABELS[name]}</h2>{card}</article>' for name, card in cards)
+        body = "".join(f'<article class="card" data-tool="{name}"><h2>{LABELS[name]}</h2>'
+                       + (f'<p class="explanation">{escape(EXPLANATIONS[name])}</p>' if name in EXPLANATIONS else "")
+                       + f'{card}</article>' for name, card in cards)
         sections.append(f'<section class="page"{" hidden" if i else ""}><div class="images">{images}</div><div class="outputs">{body}</div></section>')
     rows = "".join(
         f"<tr><td>{LABELS[name]}</td><td>{result['status']}</td><td>{result.get('characters', '')}</td><td>{result.get('tables', '')}</td>"
@@ -116,15 +136,14 @@ def write_report(output, title, results, texts, tables, renders):
     controls = f'<span><button id="prev">Previous</button> <select id="page" aria-label="Page">{options}</select> <button id="next">Next</button></span>' if count else ""
     if renders:
         controls += '<label>Page image: <select id="renderer">' + "".join(f'<option value="{name}">{name}</option>' for name in renders) + "</select></label>"
-    toggles = "".join(f'<label><input type="checkbox" checked data-toggle="{name}"> {LABELS[name]}</label>' for name in tools)
+    toggles = "".join(f'<label class="chip"><input type="checkbox" checked data-toggle="{name}"><span>{LABELS[name]}</span></label>' for name in tools)
     html = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(title)} - PDF comparison</title><style>{STYLE}</style></head><body>
-<header><h1>{escape(title)}</h1>{controls}</header>
+<header><h1>{escape(title)}</h1>{controls}{f'<details class="filters"><summary>Choose outputs</summary><div class="filter-panel"><p>Click an output to show or hide it. Colored means visible; gray means hidden.</p><fieldset aria-label="Choose outputs">{toggles}</fieldset></div></details>' if tools else ""}</header>
 <details{" open" if errors else ""}><summary>Run summary ({errors} errors)</summary>
 <p>"ok" means the tool ran, not that its output is right. Timings are rough and include first-use loading.</p>
 <div style="overflow:auto"><table><tr><th>Tool</th><th>Status</th><th>Characters</th><th>Tables</th><th>Seconds</th><th>Error</th></tr>{rows}</table></div></details>
-{f'<details><summary>Choose which outputs to show</summary><fieldset>{toggles}</fieldset></details>' if tools else ""}
 {"".join(sections)}
 <script>{SCRIPT}</script></body></html>
 """

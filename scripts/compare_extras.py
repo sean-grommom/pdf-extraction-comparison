@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import time
 
-PADDLE_MODEL = Path(__file__).resolve().parent.parent / "models" / "PaddleOCR-VL-1.6"
+PADDLE_MODEL = Path(__file__).resolve().parent.parent / "models" / "PaddleOCR-VL-1.8"
 
 
 def render_mupdf(path, directory):
@@ -60,13 +60,19 @@ def tables_plumber_text(path):
 
 
 def ocr_paddle(files):
-    """Read page images with PaddleOCR-VL. Settings are tuned for speed on a CPU."""
+    """Read page images with PaddleOCR-VL, on an NVIDIA or Intel graphics card if PyTorch can use one."""
     import torch
     from PIL import Image
     from transformers import AutoModelForImageTextToText, AutoProcessor
-    torch.set_num_threads(6)  # faster than using every core on this PC
-    # float32 is about five times faster than the model's own bfloat16 on this CPU
-    model = AutoModelForImageTextToText.from_pretrained(PADDLE_MODEL, dtype=torch.float32, local_files_only=True).eval()
+    if torch.cuda.is_available():
+        device, dtype, pixels = "cuda", torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float32, 1003520
+    elif torch.xpu.is_available():
+        device, dtype, pixels = "xpu", torch.bfloat16, 1003520  # the model's own settings
+    else:
+        # On this processor float32 is about five times faster than bfloat16, and smaller images are much faster.
+        device, dtype, pixels = "cpu", torch.float32, 500000
+        torch.set_num_threads(6)  # faster than using every core on this PC
+    model = AutoModelForImageTextToText.from_pretrained(PADDLE_MODEL, dtype=dtype, local_files_only=True).eval().to(device)
     processor = AutoProcessor.from_pretrained(PADDLE_MODEL, local_files_only=True)
     limit = 2048
     pages = []
@@ -75,7 +81,7 @@ def ocr_paddle(files):
         content = [{"type": "image", "image": Image.open(file).convert("RGB")}, {"type": "text", "text": "OCR:"}]
         inputs = processor.apply_chat_template(
             [{"role": "user", "content": content}], add_generation_prompt=True, tokenize=True, return_dict=True, return_tensors="pt",
-            images_kwargs={"size": {"shortest_edge": 112896, "longest_edge": 500000}})  # pixels; more is much slower
+            images_kwargs={"size": {"shortest_edge": 112896, "longest_edge": pixels}}).to(device)
         with torch.inference_mode():
             tokens = model.generate(**inputs, max_new_tokens=limit, do_sample=False, use_cache=True)[0][inputs["input_ids"].shape[1]:]
         text = processor.decode(tokens, skip_special_tokens=True)
@@ -83,7 +89,11 @@ def ocr_paddle(files):
     return pages
 
 
-def run_extras(path, output):
+TABLE_TOOLS = [("pymupdf", "pymupdf", tables_mupdf), ("pdfplumber", "pdfplumber", tables_plumber), ("pdfplumber_text", "pdfplumber", tables_plumber_text)]
+OCR_NAMES = ["ocr_pymupdf", "ocr_pypdfium2", "ocr_paddleocr_vl"]
+
+
+def run_extras(path, output, enabled):
     results = {}
     rendered = {}
     texts = {}
@@ -100,7 +110,9 @@ def run_extras(path, output):
         except Exception as exc:
             results["render_" + name] = {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
             print(f"render {name}: ERROR: {exc}")
-    for name, package, extract in [("pymupdf", "pymupdf", tables_mupdf), ("pdfplumber", "pdfplumber", tables_plumber), ("pdfplumber_text", "pdfplumber", tables_plumber_text)]:
+    for name, package, extract in TABLE_TOOLS:
+        if "tables_" + name not in enabled:
+            continue
         start = time.perf_counter()
         try:
             pages = extract(path)
@@ -113,6 +125,8 @@ def run_extras(path, output):
             results["tables_" + name] = {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
             print(f"tables {name}: ERROR: {exc}")
     for name, files in rendered.items():
+        if "ocr_" + name not in enabled:
+            continue
         start = time.perf_counter()
         try:
             from rapidocr_onnxruntime import RapidOCR
@@ -130,7 +144,7 @@ def run_extras(path, output):
         except Exception as exc:
             results["ocr_" + name] = {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
             print(f"OCR {name}: ERROR: {exc}")
-    if "pypdfium2" in rendered:
+    if "ocr_paddleocr_vl" in enabled and "pypdfium2" in rendered:
         start = time.perf_counter()
         try:
             pages = ocr_paddle(rendered["pypdfium2"])

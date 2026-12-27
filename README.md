@@ -12,7 +12,7 @@ I built this because PDF libraries often disagree about the same page. One mixes
 |---|---|
 | Text | PyMuPDF, pypdf, pdfplumber, pdfminer.six, pypdfium2 |
 | Markdown | PyMuPDF4LLM, Docling |
-| OCR | RapidOCR, PaddleOCR-VL 1.6 |
+| OCR | RapidOCR, PaddleOCR-VL 1.8 |
 | Tables | PyMuPDF, pdfplumber (ruled-line and text-alignment strategies) |
 | Page images | PyMuPDF, pypdfium2 |
 
@@ -20,7 +20,7 @@ PyMuPDF and pypdf each run with two text settings, because the setting can matte
 
 ## What I found
 
-Each PDF in [`samples`](samples) isolates one common problem.
+I tested with small PDFs that each isolate one common problem.
 
 | Problem | Result |
 |---|---|
@@ -28,38 +28,94 @@ Each PDF in [`samples`](samples) isolates one common problem.
 | Table without lines | PyMuPDF's table finder and PyMuPDF4LLM found it. Docling ran the cells together. pdfplumber's default settings did not, but its text strategy did. That strategy also reported "tables" in ordinary paragraphs. |
 | Text stored in reverse order | PyMuPDF, pypdf, pypdfium2, and Docling returned the steps from last to first. PyMuPDF's `sort=True` and pypdf's layout mode fixed the order. |
 | Broken font mapping | pdfplumber and pdfminer.six recovered the text. Every other text extractor, including Docling, returned gibberish with no error. |
-| Scanned page with a table | The text libraries found nothing. Docling rebuilt the table correctly. RapidOCR read most of the words but lost the rows and missed a digit. PaddleOCR-VL kept the rows but shifted one price into the wrong column. |
+| Scanned page with a table | The text libraries found nothing. Docling rebuilt the table correctly. RapidOCR read most of the words but lost the rows and missed a digit. PaddleOCR-VL 1.8 kept the rows but dropped the empty cells, so a lone price no longer shows its column. |
 | Filled-in form field | PyMuPDF, PyMuPDF4LLM, and Docling returned the value. pypdf, pdfplumber, pdfminer.six, and pypdfium2 returned only the label. |
 
 No library did best on every sample. These are small test files run with specific versions and settings, so treat the results as examples, not a benchmark.
 
-## Run it
+## Set it up
 
-You need Windows, Python 3.14, and about 5 GB of free disk space. The versions in `requirements.txt` are the ones I used; I haven't tested other Python versions or operating systems.
+You need:
 
-Run these from the project folder:
+- Windows
+- [Python 3.14](https://www.python.org/downloads/), with **Add python.exe to PATH** ticked in the installer
+- About 8 GB of free disk space
+- An internet connection for the setup
+
+I haven't tested other Python versions or operating systems.
+
+Unzip the download (or `git clone` the repository), open the project folder in File Explorer, type `powershell` in the address bar, and press Enter. Run the commands below in that window.
+
+**1. Install the libraries.** Every tool runs on the processor (CPU), so no graphics card is needed. This is the base setup:
 
 ```powershell
 python -m pip install --target libraries -r requirements.txt
 ```
 
+If you have a supported graphics card, use the matching command below **instead**. See [Graphics cards](#graphics-cards) first.
+
+**2. Download the models** (about 2.6 GB) for Docling and PaddleOCR-VL:
+
 ```powershell
 python scripts\download_models.py
 ```
 
-The second command downloads about 2.6 GB of models for Docling and PaddleOCR-VL. If you skip it, those two show as errors in the report and the other tools still run.
+If you skip this, those two show as errors in the report and the other tools still run.
 
-Then compare one PDF:
+**3. Try it on a PDF** (replace the path with your own):
 
 ```powershell
-python scripts\compare_pdf.py samples\02_columns.pdf
+python scripts\compare_pdf.py "C:\path\to\your document.pdf"
 ```
 
 The last line it prints is the path to `report.html`. Open that file in a browser.
 
-To process several PDFs, double-click `Start PDF comparison.bat` and copy them into the `drop-pdfs` folder it opens.
+## Graphics cards
 
-PaddleOCR-VL is the slow step. On my laptop's CPU it takes from about 20 seconds to over 90 seconds a page.
+A graphics card only speeds up PaddleOCR-VL, the slowest step. Every other tool runs on the processor, including Docling and RapidOCR.
+
+| Your hardware | Install with | Status |
+|---|---|---|
+| No graphics card, or not sure | `-r requirements.txt` | Base setup |
+| Intel Arc | `-r requirements.txt -r requirements-intel-gpu.txt` | Tested. This is what I use. |
+| NVIDIA | `-r requirements.txt -r requirements-nvidia-gpu.txt` | Not tested; I don't have one |
+| AMD | `-r requirements.txt` | Runs on the processor |
+
+For Intel Arc:
+
+```powershell
+python -m pip install --target libraries -r requirements.txt -r requirements-intel-gpu.txt
+```
+
+For NVIDIA:
+
+```powershell
+python -m pip install --target libraries -r requirements.txt -r requirements-nvidia-gpu.txt
+```
+
+Things to know:
+
+- **Update your graphics driver first.** Get it from Intel or NVIDIA.
+- **There is no setting to switch on.** The script uses the card if PyTorch can see it, and the processor if it can't. It falls back without a warning.
+- **Check that PyTorch sees your card** by running this from the project folder. It should print `True`. For Intel, replace `cuda` with `xpu`.
+
+```powershell
+python -c "import sys, os; sys.path.insert(0, 'scripts'); import compare_pdf, torch; print(torch.cuda.is_available())"
+```
+
+- **NVIDIA:** the file installs the CUDA 13.2 build. Older cards and drivers may not support it; [pytorch.org](https://pytorch.org/get-started/locally/) lists what does.
+- **AMD:** AMD's Windows build of PyTorch that I found needs Python 3.12, so it doesn't fit this setup.
+- **Switching builds:** delete the `libraries` folder first, then install again.
+
+## Compare your own PDFs
+
+Double-click `Start PDF comparison.bat`. It opens the `drop-pdfs` folder. Copy PDFs into it, and each report is made while the window stays open.
+
+PaddleOCR-VL is the slow step. I use PyTorch for Intel Arc graphics, and on my laptop it takes about a minute for a full page. On the processor it is slower and uses a smaller image, so it can misread or skip small text.
+
+## Choose which tools run
+
+Open `tools.ini` in a text editor, change `on` to `off` for any tool you want to skip, and save. It applies to drag-and-drop and to the command line, starting with the next PDF. Page images are always drawn.
 
 ## How it works
 
@@ -73,9 +129,7 @@ PaddleOCR-VL is the slow step. On my laptop's CPU it takes from about 20 seconds
 
 Each tool runs in its own error handler, so one failure is recorded in the report without stopping the others.
 
-The [`docs`](docs) folder has two finished example reports. Download the repository and open `docs/02_columns/report.html` or `docs/05_scanned/report.html` to try one without installing anything.
-
-[README-comparison.md](README-comparison.md) describes every output file and sample.
+[README-comparison.md](README-comparison.md) describes every output file.
 
 ## Limitations
 

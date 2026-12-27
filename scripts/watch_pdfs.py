@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-from compare_pdf import OUTPUT, ROOT, TOOLS, new_batch
+from compare_pdf import OUTPUT, ROOT, TOOLS, new_batch, selected_tools
 
 INBOX = ROOT / "drop-pdfs"
 GREEN, YELLOW, RED, CYAN, DIM, BOLD = "32", "33", "31", "36", "90", "1"
@@ -19,7 +19,14 @@ STEPS += [(f"render {name}: ", "Drawing page images", 1) for name in ("pymupdf",
 STEPS += [(f"tables {name}: ", "Looking for tables", 1) for name in ("pymupdf", "pdfplumber", "pdfplumber_text")]
 STEPS += [(f"OCR {name}: ", "Reading the page images (OCR)", 12) for name in ("pymupdf", "pypdfium2")]
 STEPS += [("OCR paddleocr_vl: ", "Reading the page images (PaddleOCR-VL, slow)", 40)]
-TOTAL = sum(weight for _, _, weight in STEPS)
+
+
+def steps_for(enabled):
+    """Leave out the steps for tools that are off, so the progress bar matches what runs."""
+    def runs(prefix):
+        name = prefix.removesuffix(": ").replace("OCR ", "ocr_").replace("tables ", "tables_")
+        return prefix.startswith("render ") or name in enabled
+    return [step for step in STEPS if runs(step[0])]
 
 
 def color(code, text):
@@ -57,6 +64,11 @@ def read_lines(stream, lines):
 def compare(pdf, batch, waiting):
     """Run compare_pdf.py on one PDF with a live progress bar. Return True if it could be read."""
     start = time.monotonic()
+    try:
+        steps = steps_for(selected_tools())
+    except ValueError:
+        steps = STEPS  # compare_pdf.py reports the problem
+    total = sum(weight for _, _, weight in steps)
     command = [sys.executable, "-u", str(Path(__file__).with_name("compare_pdf.py")), str(pdf), "--output", str(batch)]
     process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     lines = queue.Queue()
@@ -64,8 +76,8 @@ def compare(pdf, batch, waiting):
     up_next = f"   Up next: {waiting[0]}" + (f" (+{len(waiting) - 1} more)" if len(waiting) > 1 else "") if waiting else ""
     step, done, part, page, report, last = 0, 0, 0, "", None, ""
     while True:
-        label = STEPS[step][1] if step < len(STEPS) else "Writing the report"
-        show_live((done + part) / TOTAL, pdf.name, time.monotonic() - start, label + page + up_next)
+        label = steps[step][1] if step < len(steps) else "Writing the report"
+        show_live((done + part) / total, pdf.name, time.monotonic() - start, label + page + up_next)
         try:
             line = lines.get(timeout=1)
         except queue.Empty:
@@ -75,13 +87,13 @@ def compare(pdf, batch, waiting):
         last = line or last
         if line.startswith("Report: "):
             report = Path(line.removeprefix("Report: "))
-        for i, (prefix, _, weight) in enumerate(STEPS):
+        for i, (prefix, _, weight) in enumerate(steps):
             if line.startswith(prefix + "page "):
                 number, count = map(int, line.removeprefix(prefix + "page ").split(" of "))
                 part, page = weight * (number - 1) / count, f", page {number} of {count}"
             elif line.startswith(prefix):
                 step, part, page = i + 1, 0, ""
-                done = sum(weight for _, _, weight in STEPS[:step])
+                done = sum(weight for _, _, weight in steps[:step])
     process.wait()
     clear_live()
     seconds = time.monotonic() - start

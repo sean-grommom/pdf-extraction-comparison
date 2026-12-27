@@ -1,14 +1,24 @@
 """Extract text from a PDF with several libraries for side-by-side comparison."""
 import argparse
+import configparser
 import importlib.metadata
 import json
+import os
 from pathlib import Path
 import sys
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "output"
+SETTINGS = ROOT / "tools.ini"
 sys.path.insert(0, str(ROOT / "libraries"))
+# PyTorch's Intel graphics files are here; Windows needs the folder listed both ways to load them.
+INTEL_FILES = ROOT / "libraries" / "Library" / "bin"
+if INTEL_FILES.is_dir():
+    os.add_dll_directory(INTEL_FILES)
+    # Without this, PyTorch 2.16 silently gives wrong results on Intel graphics (pytorch/pytorch issue 208961).
+    os.environ["SYCL_UR_USE_LEVEL_ZERO_V2"] = "1"
+    os.environ["PATH"] = f"{INTEL_FILES}{os.pathsep}{os.environ['PATH']}"
 
 
 def new_batch(output):
@@ -82,10 +92,12 @@ def extract_pdfium(path):
 
 
 def extract_docling(path):
+    from docling.datamodel.accelerator_options import AcceleratorOptions
     from docling.datamodel.base_models import InputFormat
     from docling.datamodel.pipeline_options import PdfPipelineOptions
     from docling.document_converter import DocumentConverter, PdfFormatOption
-    options = PdfPipelineOptions(artifacts_path=ROOT / "models" / "docling")
+    # Docling would pick Intel graphics by itself, but it has only been checked on the processor.
+    options = PdfPipelineOptions(artifacts_path=ROOT / "models" / "docling", accelerator_options=AcceleratorOptions(device="cpu"))
     converter = DocumentConverter(format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=options)})
     doc = converter.convert(path).document
     return [doc.export_to_markdown(page_no=number) for number in sorted(doc.pages)]
@@ -104,6 +116,22 @@ TOOLS = {
 }
 
 
+def selected_tools():
+    """Return the names of the tools that tools.ini leaves on. A tool it doesn't list is on."""
+    from compare_extras import OCR_NAMES, TABLE_TOOLS
+    names = [*TOOLS, *OCR_NAMES, *("tables_" + name for name, _, _ in TABLE_TOOLS)]
+    settings = configparser.ConfigParser()
+    try:
+        settings.read(SETTINGS, encoding="utf-8-sig")
+        choices = settings["tools"] if settings.has_section("tools") else {}
+        unknown = [name for name in choices if name not in names]
+        if unknown:
+            raise ValueError(f"unknown tool: {', '.join(unknown)}")
+        return {name for name in names if name not in choices or settings.getboolean("tools", name)}
+    except (configparser.Error, ValueError) as exc:
+        raise ValueError(f"Problem in {SETTINGS.name}: {' '.join(str(exc).split())}") from exc
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pdf", type=Path, help="PDF to extract")
@@ -111,6 +139,10 @@ def main():
     args = parser.parse_args()
     if not args.pdf.is_file():
         parser.error(f"PDF file not found: {args.pdf}")
+    try:
+        enabled = selected_tools()
+    except ValueError as exc:
+        parser.error(str(exc))
     parent = args.output or new_batch(OUTPUT)
     output = parent / args.pdf.stem
     run = 1
@@ -121,6 +153,8 @@ def main():
     summary = {"input": str(args.pdf.resolve()), "results": {}}
     texts = {}
     for name, (package, extract) in TOOLS.items():
+        if name not in enabled:
+            continue
         start = time.perf_counter()
         try:
             version = importlib.metadata.version(package)
@@ -134,7 +168,7 @@ def main():
             summary["results"][name] = {"status": "error", "error": f"{type(exc).__name__}: {exc}", "seconds": round(time.perf_counter() - start, 3)}
             print(f"{name}: ERROR: {exc}")
     from compare_extras import run_extras
-    results, ocr_texts, tables, renders = run_extras(args.pdf, output)
+    results, ocr_texts, tables, renders = run_extras(args.pdf, output, enabled)
     summary["results"].update(results)
     (output / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Summary: {output / 'summary.json'}")

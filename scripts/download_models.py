@@ -6,4 +6,4 @@ from docling.utils.model_downloader import download_models
 from huggingface_hub import snapshot_download
 
 download_models(ROOT / "models" / "docling", progress=True, with_form_field_classifier=False, with_code_formula=False, with_picture_classifier=False)
-snapshot_download("PaddlePaddle/PaddleOCR-VL-1.6", local_dir=PADDLE_MODEL)
+snapshot_download("PaddlePaddle/PaddleOCR-VL-1.8", local_dir=PADDLE_MODEL)
