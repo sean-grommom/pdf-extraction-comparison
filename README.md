@@ -2,7 +2,7 @@
 
 Drop in a PDF and see what different Python libraries get out of it, side by side, in one HTML report.
 
-![Report for a two-column sample page, with the page image on the left and each library's output on the right](docs/report.png)
+![Report for a two-column sample page, with the page image on the left and each library's output on the right](report.png)
 
 ## Why I made this
 
@@ -52,7 +52,6 @@ pdf-extraction-comparison/
 ├── tools.ini                  turn tools on or off
 ├── requirements*.txt          what to install
 ├── scripts/                   the code
-├── docs/                      the screenshot above
 ├── drop-pdfs/                 your PDFs go here
 ├── output/                    results, by date and batch
 │   └── 2026-12-26/
